@@ -320,7 +320,7 @@ function AppHeader({ stage, onBack }: { stage: AppStage; onBack: () => void }) {
         <Button variant="ghost" size="icon" aria-label="Help"><CircleHelp /></Button>
         <Button variant="ghost" size="icon" className="notification-button" aria-label="Notifications"><Bell /><span className="notification-dot" /></Button>
         <Button variant="ghost" size="icon" aria-label="AI assistant"><Sparkles /></Button>
-        <button className="header-profile" type="button" aria-label="Open profile menu"><span className="mini-avatar">MR</span><strong>Madhur Rastogi</strong><ChevronDown /></button>
+        <button className="header-profile" type="button" aria-label="Open profile menu"><span className="mini-avatar">MP</span><strong>Manav Pathak</strong><ChevronDown /></button>
         <Button variant="ghost" size="icon" className="mobile-menu" aria-label="Open menu"><Menu /></Button>
       </div>
     </header>

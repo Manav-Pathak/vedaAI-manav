@@ -57,9 +57,9 @@ pyproject.toml / uv.lock     Python dependencies and lockfile
 | Validation | Pydantic | Structured API and Gemini responses |
 | AI | Google Gemini | Question extraction, answer mapping, and grading |
 | Package management | npm, uv | Reproducible frontend and backend installs |
-| Hosting | Vercel + Render | Static frontend and Python API |
+| Deployment configuration | Vercel + Render | Optional hosted-demo configuration |
 
-## How it is implemented
+## Brief explanation of the approach
 
 The core pipeline is:
 
@@ -85,24 +85,48 @@ Question extraction → Answer extraction → Answer mapping → Grading and fee
 7. The answer viewer projects the normalized boxes back over the displayed page
    and colors them according to the awarded score.
 
-## Local development
+## Local setup
 
 ### Prerequisites
 
-- Python 3.12+
-- [uv](https://docs.astral.sh/uv/)
-- Node.js 20+
-- A Google AI Studio API key
+- [Git](https://git-scm.com/downloads)
+- [Python 3.12+](https://www.python.org/downloads/)
+- [uv](https://docs.astral.sh/uv/getting-started/installation/)
+- [Node.js 20+](https://nodejs.org/)
+- A [Google AI Studio API key](https://aistudio.google.com/app/apikey)
 
-### 1. Configure and start the backend
+### 1. Clone the repository
 
-Copy `.env.example` to `.env`, then replace the placeholder API key with your own:
+```bash
+git clone https://github.com/Manav-Pathak/vedaAI-manav.git
+cd vedaAI-manav
+```
+
+### 2. Configure the backend
+
+Create a local `.env` file from the included example.
+
+Windows PowerShell:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+macOS or Linux:
+
+```bash
+cp .env.example .env
+```
+
+Open `.env` and replace the placeholder with your Google AI Studio key:
 
 ```env
 GEMINI_API_KEY=your_google_ai_studio_key
 ```
 
-Install and run:
+The remaining defaults work for local development.
+
+### 3. Install and start the backend
 
 ```bash
 uv sync --frozen
@@ -112,7 +136,7 @@ uv run python main.py
 The API is available at `http://localhost:8000`; interactive documentation is at
 `http://localhost:8000/docs`.
 
-### 2. Start the frontend
+### 4. Install and start the frontend
 
 In another terminal:
 
@@ -124,6 +148,20 @@ npm run dev
 
 Open `http://localhost:5173`. During local development, Vite proxies `/api/*` to
 `http://localhost:8000`, so `VITE_API_BASE_URL` can remain unset.
+
+Keep both terminals running while using the application. Upload a question paper
+and answer sheet, then select **Start Mapping** to run extraction, mapping, and
+grading.
+
+### 5. Run verification checks (optional)
+
+From the repository root:
+
+```bash
+uv run pytest
+cd frontend
+npm run build
+```
 
 ## Environment variables
 
@@ -142,93 +180,23 @@ Open `http://localhost:5173`. During local development, Vite proxies `/api/*` to
 
 | Variable | Local default | Description |
 | --- | --- | --- |
-| `VITE_API_BASE_URL` | empty | Public Render backend URL, without a trailing slash |
+| `VITE_API_BASE_URL` | empty | Public backend URL for a deployed frontend, without a trailing slash |
 
 The frontend's 30 MB limit applies to each selected source upload. The backend's
 8 MB limit applies to each compressed page rendered from that source document.
 
-## Recommended deployment
+## AI model and API used
 
-Use two native services rather than Docker Compose:
+The backend uses Google's official `google-genai` Python SDK and the Gemini API.
+The default primary model is `gemini-3.6-flash`, with
+`gemini-3.5-flash` configured as a fallback for transient failures. Both are
+configurable through `.env` without changing the code.
 
-- **Render Web Service:** FastAPI backend
-- **Vercel Project:** Vite frontend
-
-Docker Compose is useful for running multiple containers together on one machine.
-This project has only a static frontend and one API, with no database or worker,
-so Compose would add another deployment layer without simplifying Vercel or
-Render.
-
-### Step 1: Push the repository to GitHub
-
-Commit the source code and push the repository. Do not commit `.env` files. They
-are already ignored by Git.
-
-### Step 2: Deploy the backend on Render
-
-1. Sign in to Render and choose **New → Blueprint**.
-2. Connect the GitHub repository.
-3. Render detects the root `render.yaml` and creates
-   `vedaai-assessment-api`.
-4. When prompted for environment variables, set:
-   - `GEMINI_API_KEY` to your own Google AI Studio key.
-   - `CORS_ORIGINS` to `http://localhost:5173` temporarily.
-5. Deploy the Blueprint and wait for the service to become live.
-6. Copy its public URL, for example
-   `https://vedaai-assessment-api.onrender.com`.
-7. Verify `https://YOUR-RENDER-URL/api/health` returns an `ok` response.
-
-The Blueprint runs:
-
-```bash
-uv sync --frozen --no-dev
-uv run --no-dev uvicorn backend.app:app --host 0.0.0.0 --port $PORT
-```
-
-### Step 3: Deploy the frontend on Vercel
-
-1. Sign in to Vercel and choose **Add New → Project**.
-2. Import the same GitHub repository.
-3. Set **Root Directory** to `frontend`.
-4. Vercel should detect Vite. The committed `frontend/vercel.json` uses:
-   - Build command: `npm run build`
-   - Output directory: `dist`
-5. Add this environment variable for Production, Preview, and Development:
-
-   ```env
-   VITE_API_BASE_URL=https://YOUR-RENDER-URL
-   ```
-
-6. Deploy and copy the production Vercel URL.
-
-`VITE_*` values are embedded during the frontend build. If the backend URL is
-changed later, update the variable and redeploy the frontend.
-
-### Step 4: Allow the deployed frontend in Render
-
-1. Open the Render service's **Environment** settings.
-2. Change `CORS_ORIGINS` to the exact Vercel production origin, without a trailing
-   slash. Multiple origins can be comma-separated:
-
-   ```env
-   CORS_ORIGINS=https://your-project.vercel.app,http://localhost:5173
-   ```
-
-3. Save the setting and allow Render to restart the service.
-4. Open the Vercel URL and complete one question-paper/answer-sheet test.
-
-## Gemini API-key assumption
-
-No Gemini key is included in this repository. Anyone cloning or deploying the
-project must provide their own `GEMINI_API_KEY` in `.env` locally or in Render's
-environment settings.
-
-The public Vercel frontend never receives the Gemini key; browser requests go to
-the FastAPI backend, which calls Gemini. Consequently, the submitted live URL
-uses the deployer's Render key, while reviewers running their own copy use their
-own key. Because this assignment intentionally has no authentication, a public
-deployment can consume the deployer's Gemini quota and should be treated as a
-demo rather than a production service.
+Gemini receives rendered document-page images and returns schema-validated JSON
+for question extraction, answer-region detection, question-to-answer mapping,
+and grading. The FastAPI backend is the only component that reads
+`GEMINI_API_KEY`; the browser never receives it. No API key is committed to this
+repository, so every person running the project must supply their own key.
 
 ## API endpoints
 
@@ -246,7 +214,9 @@ demo rather than a production service.
 - Grading is AI-assisted and should be reviewed by a teacher.
 - Documents and results are held only for the current browser/request flow; there
   is no database or persistent assessment history.
+- The workflow accepts one question paper and one student's answer sheet per run.
 - Unmatched handwriting is preserved for review rather than forced onto a weak
   question match.
-- Render instances on entry-level plans can take time to wake after inactivity,
-  so the first request may be slower.
+- The demo has no authentication, rate limiting, or teacher-side correction tool.
+- Large or low-resolution documents may take longer to process and can reduce
+  extraction or bounding-box accuracy.
