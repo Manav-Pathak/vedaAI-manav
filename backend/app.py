@@ -58,6 +58,21 @@ def translate_ai_error(exc: Exception) -> HTTPException:
     if isinstance(exc, RuntimeError) and "GEMINI_API_KEY" in str(exc):
         return HTTPException(status_code=503, detail=str(exc))
     if isinstance(exc, APIError):
+        if exc.code == 429:
+            return HTTPException(
+                status_code=429,
+                detail="Gemini rate limit reached. Please wait a moment and try again.",
+            )
+        if exc.code in {408, 500, 502, 503, 504}:
+            return HTTPException(
+                status_code=503,
+                detail="Gemini is temporarily unavailable. Please try again shortly.",
+            )
+        if exc.code == 404:
+            return HTTPException(
+                status_code=503,
+                detail="The configured Gemini model is unavailable. Check GEMINI_MODEL.",
+            )
         return HTTPException(status_code=502, detail=f"Gemini API error: {exc.message}")
     return HTTPException(status_code=502, detail=f"AI processing failed: {exc}")
 

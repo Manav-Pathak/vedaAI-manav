@@ -1,9 +1,11 @@
 import json
+import logging
 from collections.abc import Sequence
 from typing import TypeVar
 
 from google import genai
 from google.genai import types
+from google.genai.errors import APIError
 from pydantic import BaseModel
 
 from backend.config import Settings
@@ -15,14 +17,25 @@ from backend.schemas import (
 )
 
 ResponseModel = TypeVar("ResponseModel", bound=BaseModel)
+logger = logging.getLogger(__name__)
+
+RETRYABLE_GEMINI_STATUS_CODES = {408, 429, 500, 502, 503, 504}
 
 
 class GeminiAssessmentService:
     def __init__(self, settings: Settings) -> None:
         if not settings.gemini_api_key:
             raise RuntimeError("GEMINI_API_KEY is not configured")
-        self.model = settings.gemini_model
-        self.client = genai.Client(api_key=settings.gemini_api_key)
+        self.models = settings.gemini_models
+        self.client = genai.Client(
+            api_key=settings.gemini_api_key,
+            http_options=types.HttpOptions(
+                timeout=settings.gemini_request_timeout_seconds * 1000,
+                # We handle transient failures by moving to a fallback model. SDK-level
+                # retries can otherwise outlive a reverse proxy's request timeout.
+                retry_options=types.HttpRetryOptions(attempts=1),
+            ),
+        )
 
     async def _generate_structured(
         self,
@@ -34,15 +47,39 @@ class GeminiAssessmentService:
         if media:
             contents.extend(media)
 
-        response = await self.client.aio.models.generate_content(
-            model=self.model,
-            contents=contents,
-            config=types.GenerateContentConfig(
-                temperature=0.1,
-                response_mime_type="application/json",
-                response_schema=response_model,
-            ),
-        )
+        last_error: APIError | None = None
+        for index, model in enumerate(self.models):
+            try:
+                response = await self.client.aio.models.generate_content(
+                    model=model,
+                    contents=contents,
+                    config=types.GenerateContentConfig(
+                        temperature=0.1,
+                        response_mime_type="application/json",
+                        response_schema=response_model,
+                        # No tools are used here. Disabling AFC avoids the misleading SDK
+                        # warning and sends this as a single structured-output request.
+                        automatic_function_calling=types.AutomaticFunctionCallingConfig(
+                            disable=True
+                        ),
+                    ),
+                )
+                break
+            except APIError as exc:
+                last_error = exc
+                has_fallback = index + 1 < len(self.models)
+                if exc.code not in RETRYABLE_GEMINI_STATUS_CODES or not has_fallback:
+                    raise
+                logger.warning(
+                    "Gemini model %s failed with status %s; trying fallback %s",
+                    model,
+                    exc.code,
+                    self.models[index + 1],
+                )
+        else:
+            if last_error is not None:
+                raise last_error
+            raise RuntimeError("No Gemini model is configured")
 
         if response.parsed is not None:
             if isinstance(response.parsed, response_model):

@@ -10,10 +10,10 @@ import {
   type ReactNode,
 } from "react";
 import {
-  AlertCircle, ArrowLeft, ArrowRight, BookOpenCheck, Check, CheckCircle2,
-  ChevronDown, ChevronLeft, ChevronRight, CircleHelp, FileCheck2, FileText,
-  LayoutDashboard, LoaderCircle, Menu, Minus, Plus, RotateCcw, ScanText,
-  Sparkles, Upload, UserRound, X,
+  AlertCircle, ArrowLeft, ArrowRight, Bell, BriefcaseBusiness, Check,
+  CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, ClipboardList,
+  FileCheck2, FileText, GraduationCap, House, Library, LoaderCircle, Menu, Minus,
+  PanelLeftClose, Plus, RotateCcw, ScanText, School, Sparkles, Upload, X,
 } from "lucide-react";
 
 /* ------------------------------------------------------------------ */
@@ -175,6 +175,7 @@ type ResultState = { questions: Question[]; answers: DetectedAnswer[]; grades: G
 type UploadSelection = { files: File[]; label: string };
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "");
+const MAX_SOURCE_UPLOAD_MB = 30;
 let pdfModulePromise: Promise<typeof import("pdfjs-dist")> | null = null;
 
 function loadPdfModule() {
@@ -284,18 +285,26 @@ function mergeAnswerBlocks(blocks: DetectedAnswer[]): DetectedAnswer[] {
 /* Screens                                                              */
 /* ------------------------------------------------------------------ */
 
-function AppSidebar({ onReset }: { onReset: () => void }) {
+function AppSidebar() {
   return (
     <aside className="app-sidebar">
-      <div className="brand-block"><div className="brand-mark"><BookOpenCheck size={23} /></div><span>VedaAI</span></div>
+      <div className="brand-block">
+        <div className="brand-identity"><div className="brand-mark" aria-hidden="true">V</div><span>VedaAI</span></div>
+        <button className="sidebar-collapse" type="button" aria-label="Collapse sidebar"><PanelLeftClose /></button>
+      </div>
+      <button className="teacher-toolkit" type="button"><Sparkles /> AI Teacher&apos;s Toolkit</button>
       <nav className="sidebar-nav" aria-label="Primary navigation">
-        <button type="button"><LayoutDashboard /> Dashboard</button>
-        <button type="button" className="active"><FileText /> Exams</button>
-        <button type="button"><BookOpenCheck /> Assessments</button>
+        <button type="button"><House /> Home</button>
+        <button type="button"><GraduationCap /> My Classroom</button>
+        <button type="button"><ClipboardList /> Assignments</button>
+        <button type="button" className="active"><BriefcaseBusiness /> Exams</button>
+        <button type="button"><Library /> My Library</button>
       </nav>
       <div className="sidebar-spacer" />
-      <button className="sidebar-reset" type="button" onClick={onReset}><RotateCcw /> New assessment</button>
-      <div className="sidebar-profile"><div className="avatar">MP</div><div><strong>Teacher workspace</strong><span>Assessment review</span></div></div>
+      <div className="school-profile">
+        <div className="school-mark"><School /></div>
+        <div><strong>Delhi Public School</strong><span>Bokaro Steel City</span></div>
+      </div>
     </aside>
   );
 }
@@ -309,8 +318,9 @@ function AppHeader({ stage, onBack }: { stage: AppStage; onBack: () => void }) {
       </div>
       <div className="header-actions">
         <Button variant="ghost" size="icon" aria-label="Help"><CircleHelp /></Button>
+        <Button variant="ghost" size="icon" className="notification-button" aria-label="Notifications"><Bell /><span className="notification-dot" /></Button>
         <Button variant="ghost" size="icon" aria-label="AI assistant"><Sparkles /></Button>
-        <div className="mini-avatar"><UserRound /></div>
+        <button className="header-profile" type="button" aria-label="Open profile menu"><span className="mini-avatar">MR</span><strong>Madhur Rastogi</strong><ChevronDown /></button>
         <Button variant="ghost" size="icon" className="mobile-menu" aria-label="Open menu"><Menu /></Button>
       </div>
     </header>
@@ -342,7 +352,7 @@ function UploadCard({ title, selection, onSelect, onClear }: {
       ) : (
         <>
           <div className="upload-icon"><Upload /></div>
-          <div className="upload-copy"><strong>Upload <span>{title}</span></strong><small>PDF, PNG, JPG or WebP · Max 10MB</small></div>
+          <div className="upload-copy"><strong>Upload <span>{title}</span></strong><small>PDF, PNG, JPG or WebP · Max {MAX_SOURCE_UPLOAD_MB}MB</small></div>
         </>
       )}
     </div>
@@ -358,7 +368,7 @@ function UploadScreen({ questionPaper, answerSheet, setQuestionPaper, setAnswerS
   const updateSelection = (setter: (selection: UploadSelection) => void, files: File[]) => {
     const supported = files.filter((file) => file.type === "application/pdf" || file.type.startsWith("image/"));
     if (!supported.length) { toast.error("Choose a PDF or image file."); return; }
-    if (supported.reduce((sum, file) => sum + file.size, 0) > 10 * 1024 * 1024) { toast.error("Each upload must be 10MB or smaller."); return; }
+    if (supported.reduce((sum, file) => sum + file.size, 0) > MAX_SOURCE_UPLOAD_MB * 1024 * 1024) { toast.error(`Each upload must be ${MAX_SOURCE_UPLOAD_MB}MB or smaller.`); return; }
     setter({ files: supported, label: formatFileSelection(supported) });
   };
   return (
@@ -454,6 +464,14 @@ function QuestionsPanel({ result, selectedKey, onSelect }: { result: ResultState
 function AnswerViewer({ result, selectedKey }: { result: ResultState; selectedKey: string }) {
   const [zoom, setZoom] = useState(100);
   const selectedAnswer = useMemo(() => selectedKey.startsWith("q:") ? result.answers.find((answer) => answer.questionId === selectedKey.slice(2)) : result.answers.find((answer) => answer.key === selectedKey), [result.answers, selectedKey]);
+  const selectedGrade = selectedAnswer?.questionId ? result.grades.find((grade) => grade.question_id === selectedAnswer.questionId) : undefined;
+  const highlightTone = !selectedGrade
+    ? "unmatched"
+    : selectedGrade.score <= 0
+      ? "zero"
+      : selectedGrade.max_marks > 0 && selectedGrade.score >= selectedGrade.max_marks
+        ? "full"
+        : "partial";
   const [pageNumber, setPageNumber] = useState(selectedAnswer?.regions[0]?.page ?? 1);
   const page = result.answerPages.find((item) => item.pageNumber === pageNumber) || result.answerPages[0];
   const activeRegions = (selectedAnswer?.regions || []).filter((region) => region.page === page?.pageNumber);
@@ -464,7 +482,7 @@ function AnswerViewer({ result, selectedKey }: { result: ResultState; selectedKe
         <div className="zoom-control"><Button variant="ghost" size="icon-sm" onClick={() => setZoom((value) => Math.max(60, value - 10))} aria-label="Zoom out"><Minus /></Button><span>{zoom}%</span><Button variant="ghost" size="icon-sm" onClick={() => setZoom((value) => Math.min(160, value + 10))} aria-label="Zoom in"><Plus /></Button></div>
         <div className="page-control"><Button variant="ghost" size="icon-sm" disabled={pageNumber <= 1} onClick={() => setPageNumber((value) => Math.max(1, value - 1))} aria-label="Previous page"><ChevronLeft /></Button><span>Page {pageNumber} of {result.answerPages.length}</span><Button variant="ghost" size="icon-sm" disabled={pageNumber >= result.answerPages.length} onClick={() => setPageNumber((value) => Math.min(result.answerPages.length, value + 1))} aria-label="Next page"><ChevronRight /></Button></div>
       </div>
-      <div className="document-viewport"><div className="document-canvas" style={{ width: `${zoom}%` }}><img src={page.previewUrl} alt={`Answer sheet page ${page.pageNumber}`} />{activeRegions.map((region, index) => <div key={`${region.page}-${index}-${region.xmin}`} className="answer-highlight" style={{ top: `${region.ymin / 10}%`, left: `${region.xmin / 10}%`, width: `${(region.xmax - region.xmin) / 10}%`, height: `${(region.ymax - region.ymin) / 10}%` }}><span>{selectedAnswer?.questionId ? `Q${selectedAnswer.questionId}` : "Unmatched"}</span></div>)}</div></div>
+      <div className="document-viewport"><div className="document-canvas" style={{ width: `${zoom}%` }}><img src={page.previewUrl} alt={`Answer sheet page ${page.pageNumber}`} />{activeRegions.map((region, index) => <div key={`${region.page}-${index}-${region.xmin}`} className={`answer-highlight highlight-${highlightTone}`} style={{ top: `${region.ymin / 10}%`, left: `${region.xmin / 10}%`, width: `${(region.xmax - region.xmin) / 10}%`, height: `${(region.ymax - region.ymin) / 10}%` }}><span>{selectedAnswer?.questionId ? `Q${selectedAnswer.questionId}` : "Unmatched"}</span></div>)}</div></div>
       <div className="viewer-footer">
         {selectedAnswer ? <><CheckCircle2 /><div><strong>{selectedAnswer.questionId ? `Answer mapped to ${selectedAnswer.questionId}` : "Unmatched response"}</strong><span>{selectedAnswer.regions.length} highlighted region{selectedAnswer.regions.length === 1 ? "" : "s"}{new Set(selectedAnswer.regions.map((region) => region.page)).size > 1 ? " across multiple pages" : ""}</span></div></> : <><AlertCircle /><div><strong>No answer detected</strong><span>This question was left unanswered.</span></div></>}
       </div>
@@ -548,7 +566,7 @@ export default function App() {
 
   return (
     <div className="app-shell">
-      <AppSidebar onReset={reset} />
+      <AppSidebar />
       <div className="app-content">
         <AppHeader stage={stage} onBack={stage === "upload" ? () => undefined : reset} />
         {stage === "upload" && <UploadScreen questionPaper={questionPaper} answerSheet={answerSheet} setQuestionPaper={setQuestionPaper} setAnswerSheet={setAnswerSheet} onStart={startMapping} />}
